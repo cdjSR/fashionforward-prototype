@@ -787,6 +787,9 @@ const STATUS_CLASS = {
   Dismissed: "st-dismissed", "Corrective Action": "st-action", Closed: "st-closed",
 };
 const OPEN_STATUSES = ["Pending", "Flagged", "Under Review", "Corrective Action"];
+/* Data dictionary · Priority: High, Medium, Low (default Medium) */
+const PRIORITIES = ["High", "Medium", "Low"];
+const priority = (v) => (PRIORITIES.includes(v) ? v : "Medium");
 const FORM_TYPES = ["Certification and compliance", "Social responsibility", "Product safety"];
 
 const DEFAULT_FORM = () => ({
@@ -1478,7 +1481,7 @@ function requestsCard() {
       <td>${r.id}</td><td>${esc(r.type)}</td>
       <td>${fmt(r.due)}${od ? '<span class="tag-overdue">Overdue</span>' : ""}</td>
       <td>${statusPill(r.status)}</td>
-      <td><span class="prio prio-${r.priority}">${r.priority}</span></td>
+      <td><span class="prio prio-${priority(r.priority)}">${priority(r.priority)}</span></td>
     </tr>`;
   }).join("") : `<tr class="empty-row"><td colspan="6">No requests match these filters.</td></tr>`;
   return `<section class="card table-card req-card" aria-labelledby="req-h">
@@ -1496,6 +1499,7 @@ function requestsCard() {
       <tbody>${body}</tbody>
     </table></div>
   </section>
+  ${A("Priority column: Data dictionary · Priority · 3d AC2 (values High, Medium, Low; default Medium)")}
   ${A("3d · AC1 suppliers with their requests (Supplier, Supplier ID, request type = Form Type, due date, Compliance Status, priority) · 3d · AC2 priority highlighted; overdue rows red with an Overdue label (today is 3 Dec 2026) · 3d · AC3 filters: supplier, due date, overdue, request type · CRUD · R")}`;
 }
 
