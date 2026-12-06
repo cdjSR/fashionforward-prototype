@@ -637,6 +637,11 @@ table.dense { width: 100%; min-width: 760px; border-collapse: collapse; font-siz
 .proto-view { display: inline-flex; align-items: center; gap: 6px; color: #c9d2cc; font-size: 12px; font-weight: 600; }
 .proto-select { min-height: 24px; padding: 2px 8px; border: 1px solid #4a5650; border-radius: 999px; background: #283029; color: #eef3f0; font: 600 12px "DM Sans", sans-serif; }
 .proto-sims { display: flex; flex-wrap: wrap; gap: 6px; }
+.hk { font-weight: 800; text-decoration: underline dotted; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.ghost-tip { display: inline-flex; align-items: center; gap: 6px; width: fit-content; margin-top: 6px; padding: 3px 9px; border-radius: 999px; background: #1f2522; color: #e6ece8; font: 600 11.5px/1.4 "DM Sans", sans-serif; letter-spacing: 0; text-transform: none; }
+.ghost-tip kbd { padding: 0 5px; border: 1px solid #5a6a63; border-radius: 4px; font: 600 10px/15px "DM Sans", sans-serif; }
+.ghost-tip.done { background: #e3ece7; color: #2f6d4b; }
+.sfield .ghost-tip { margin-top: 6px; }
 .mfa { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid #cadfd1; border-radius: 999px; background: #edf6f0; color: #2f6d4b; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .mfa::before { width: 7px; height: 7px; border-radius: 50%; background: #3f8a63; content: ""; }
 .field-warn .field-hint { color: var(--warning); font-weight: 600; }
@@ -752,7 +757,6 @@ const DIR_NAME = "Alex Morgan";
 const DIR_TITLE = "Sustainability and Compliance Director";
 const TODAY_ISO = "2026-12-03";
 const TODAY = "3 Dec 2026";
-const DEFAULT_FINDINGS = "Certificate expired the day before submission. No renewal on file.";
 const THRESHOLD = "Certification Expiry must be on or after the Submission Date";
 const RECORD_TYPE = "Labor practice · SA8000 social compliance certificate";
 
@@ -805,10 +809,10 @@ const DEFAULT_FORM = () => ({
   confirmed: false,
 });
 const DEFAULT_DOC = () => ({ name: "SA8000_certificate.pdf", size: 1_200_000, type: "application/pdf" });
-const DEFAULT_SRM = () => ({ caseOpen: false, reviewer: SRM_NAME, findings: DEFAULT_FINDINGS, verified: false, outcome: null, f: { supplier: "", due: "", overdue: "", type: "" } });
+const DEFAULT_SRM = () => ({ caseOpen: false, reviewer: SRM_NAME, findings: "", err: "", verified: false, outcome: null, f: { supplier: "", due: "", overdue: "", type: "" } });
 const DEFAULT_DIR = () => ({
   listOpen: true, mode: null, outcome: null,
-  correctiveAction: "Upload a renewed SA8000 certificate that is valid on the Submission Date.",
+  correctiveAction: "",
   owner: "Maria Santos, Meridian Textiles Ltd.",
   responseDue: tm().due,
   dismissalReason: "",
@@ -869,6 +873,47 @@ function logEv(key, status, text, time) {
 }
 function dropEv(keys) {
   state.history = state.history.filter((e) => e.cycle !== state.cycle || !keys.includes(e.key));
+}
+
+/* ---------------------------------------------------------------------
+   Scripted typing: fields a person writes themselves start empty. Any key
+   the tester presses types the next few characters of what that person
+   would write, like the scripted-typing scenes in games.
+   --------------------------------------------------------------------- */
+const GHOST = {
+  "form.certificationNumber": { who: "Maria Santos", text: () => "SA-2024-03817" },
+  "form.issuingBody": { who: "Maria Santos", text: () => "Dhaka Social Audit Services Ltd." },
+  "form.notes": { who: "Maria Santos", text: () => state.correcting
+    ? "Renewed SA8000 certificate attached. It was issued on 2 Dec 2026 after the renewal audit."
+    : "Our SA8000 renewal audit is booked for 12 Dec 2026. We'll upload the new certificate as soon as it's issued." },
+  "srm.findings": { who: SRM_NAME, text: () => `Certificate expired ${fmt(state.form.certificationExpiry)}, before the ${fmt(subDate())} Submission Date. No renewed certificate on file, so the flag stands.` },
+  "dir.correctiveAction": { who: DIR_NAME, text: () => "Upload a renewed SA8000 certificate that is valid on the Submission Date, and confirm the date of the renewal audit." },
+  "dir.dismissalReason": { who: DIR_NAME, text: () => `${SRM_NAME} received the renewed certificate by email on 2 Dec 2026 and checked it against the certification body's register.` },
+};
+const GHOST_STEP = 3;
+function ghostTip(path) {
+  const g = GHOST[path];
+  const id = "gt-" + path.replace(/\./g, "-");
+  const done = getPath(path) === g.text();
+  return `<span class="ghost-tip${done ? " done" : ""}" id="${id}">${ghostTipText(path, done)}</span>`;
+}
+function ghostTipText(path, done) {
+  return done ? "Done" : `<kbd>any key</kbd> Click here and type any keys to write as ${esc(GHOST[path].who)}`;
+}
+function getPath(path) { return path.split(".").reduce((o, k) => o[k], state); }
+function ghostAdvance(el) {
+  const path = el.dataset.bind, script = GHOST[path].text();
+  const cur = el.value;
+  if (cur === script) return;
+  const base = script.startsWith(cur) ? cur.length : 0;
+  const next = script.slice(0, Math.min(script.length, base + GHOST_STEP));
+  el.value = next;
+  el.setSelectionRange(next.length, next.length);
+  setPath(path, next);
+  afterEdit(path, el);
+  refreshLive();
+  const tip = document.getElementById("gt-" + path.replace(/\./g, "-"));
+  if (tip) { const done = next === script; tip.classList.toggle("done", done); tip.innerHTML = ghostTipText(path, done); }
 }
 
 /* ---------------------------------------------------------------------
@@ -999,15 +1044,18 @@ function nextAction() {
       if (v.outcome === "closed") return { text: "Flag closed and supplier notified. Use Reopen flag to try the other branch." };
       if (v.outcome === "escalated") return { text: "Escalated. Continue as Sustainability and Compliance." };
       if (v.verified) return { text: "Escalate the confirmed violation to the director.", target: "btn-escalate" };
-      return { text: "Review the evidence, then choose Confirm violation or Not a violation.", target: "verify-card" };
+      if (!v.findings.trim()) return { text: "Click Review findings and type any keys to write Maya Chen's findings, then choose Confirm violation or Not a violation.", target: "f-srm-findings" };
+      return { text: "Choose Confirm violation or Not a violation.", target: "verify-card" };
     case 3:
       if (d.outcome === "dismissed") return { text: "Flag dismissed. Use Reopen decision to try the other branch." };
       if (d.outcome === "assigned") return { text: "Corrective action assigned. Continue as Supplier Relations." };
       if (d.listOpen) return dirRows().some((r) => r.ours)
         ? { text: "Open the Meridian Textiles Ltd. record.", target: "row-ours" }
         : { text: "The Meridian Textiles Ltd. record is filtered out. Clear the filters.", target: "btn-dir-clear" };
-      if (d.mode === "assign") return { text: "Check the action, owner and Response Due Date, then save.", target: "btn-assign-save" };
-      if (d.mode === "dismiss") return { text: "Enter a Dismissal Reason, then dismiss the flag.", target: "f-dir-dismissalReason" };
+      if (d.mode === "assign") return d.correctiveAction.trim()
+        ? { text: "Check the owner and Response Due Date, then save.", target: "btn-assign-save" }
+        : { text: "Click Corrective Action and type any keys to write Alex Morgan's instructions, then save.", target: "f-dir-correctiveAction" };
+      if (d.mode === "dismiss") return { text: "Click Dismissal Reason and type any keys to write the reason, then dismiss the flag.", target: "f-dir-dismissalReason" };
       return { text: "Choose Assign corrective action or Dismiss.", target: "decide-card" };
     case 4:
       return s.contactSent ? { text: "Sent. Continue as Supplier." } : { text: "Send the corrective action to the supplier.", target: "btn-send" };
@@ -1024,13 +1072,13 @@ function protoBar() {
   }).join("");
   const nx = nextAction();
   const next = state.role === OWNER[state.screen] && state.screen < 5 && reachable(state.screen + 1) ? state.screen + 1 : null;
-  const tog = (action, on, label) => `<button type="button" class="proto-toggle" data-action="${action}" aria-pressed="${on}"><span class="sw" aria-hidden="true"></span>${label}</button>`;
+  const tog = (action, on, label, key) => `<button type="button" class="proto-toggle" data-action="${action}" aria-pressed="${on}"${key ? ` aria-keyshortcuts="${key}" title="Shortcut: ${key}"` : ""}><span class="sw" aria-hidden="true"></span><span>${label}</span></button>`;
   return `<nav class="proto-bar" aria-label="Prototype controls">
     <span class="proto-label">Prototype</span>
     <ol class="proto-steps">${steps}</ol>
     <div class="proto-tools">
       <label class="proto-view">View as <select class="proto-select" id="proto-role" data-bind="role">${opts(ROLES, state.role)}</select></label>
-      <span class="proto-sims">${tog("toggle-offline", state.simOffline, "Simulate offline")}${tog("toggle-fail", state.simFail, "Simulate upload failure")}</span>
+      ${simsAvailable() ? `<span class="proto-sims">${tog("toggle-offline", state.simOffline, 'Simulate <span class="hk">o</span>ffline', "O")}${tog("toggle-fail", state.simFail, 'Simulate <span class="hk">u</span>pload failure', "U")}</span>` : ""}
       ${tog("toggle-ann", state.annotate, "Annotations")}
       <button type="button" class="proto-btn" data-action="wf-open" aria-haspopup="dialog">Workflow map <kbd>hold Tab</kbd></button>
       <button type="button" class="proto-restart" data-action="restart">Restart</button>
@@ -1142,8 +1190,8 @@ function formBody() {
     <div class="section-heading"><span>02</span><div><h2>Certification details</h2></div></div>
     <div class="field-grid three">
       ${field({ label: "Certification type", required: true, error: e.certificationType, control: `<select ${inputAttrs("form.certificationType", { required: true, error: e.certificationType })}>${certOptions}</select>` })}
-      ${field({ label: "Certification number (optional)", control: `<input ${inputAttrs("form.certificationNumber")} placeholder="e.g. SA-2023-4281" type="text" value="${esc(f.certificationNumber)}">` })}
-      ${field({ label: "Issuing body (optional)", control: `<input ${inputAttrs("form.issuingBody")} type="text" value="${esc(f.issuingBody)}">` })}
+      ${field({ label: "Certification number (optional)", control: `<input ${inputAttrs("form.certificationNumber")} data-ghost placeholder="e.g. SA-2023-4281" type="text" value="${esc(f.certificationNumber)}">${ghostTip("form.certificationNumber")}` })}
+      ${field({ label: "Issuing body (optional)", control: `<input ${inputAttrs("form.issuingBody")} data-ghost type="text" value="${esc(f.issuingBody)}">${ghostTip("form.issuingBody")}` })}
       ${field({ label: "Issue date", required: true, error: e.issueDate, control: `<input ${inputAttrs("form.issueDate", { required: true, error: e.issueDate })} type="date" max="2099-12-31" value="${esc(f.issueDate)}">` })}
       ${field({ label: "Certification Expiry", required: true, error: e.certificationExpiry, warn: expiryWarn(), hint: "Must match the date on the certificate", control: `<input ${inputAttrs("form.certificationExpiry", { required: true, error: e.certificationExpiry })} type="date" max="2099-12-31" value="${esc(f.certificationExpiry)}">` })}
       ${field({ label: "Certification Status", control: `<input readonly type="text" value="${esc(s.certificationStatus)}">` })}
@@ -1179,7 +1227,7 @@ function formBody() {
       ${field({ label: "Contact name", required: true, error: e.contactName, control: `<input ${inputAttrs("form.contactName", { required: true, error: e.contactName })} type="text" value="${esc(f.contactName)}">` })}
       ${field({ label: "Email or phone", required: true, error: e.contact, control: `<input ${inputAttrs("form.contact", { required: true, error: e.contact })} type="text" value="${esc(f.contact)}">` })}
     </div>
-    ${field({ label: "Notes for the reviewer (optional)", control: `<textarea ${inputAttrs("form.notes")} maxlength="500" rows="3">${esc(f.notes)}</textarea>` })}
+    ${field({ label: "Notes for the reviewer (optional)", control: `<textarea ${inputAttrs("form.notes")} data-ghost maxlength="500" rows="3">${esc(f.notes)}</textarea>${ghostTip("form.notes")}` })}
   </section>
 
   <section class="confirmation ${e.confirmed ? "confirmation-error" : ""}">
@@ -1510,7 +1558,7 @@ function screen2() {
     let verify;
     if (v.outcome === "closed") {
       verify = `<p class="result-line">${icon("check", 16)}<span>Not a violation. ${SUPPLIER} was told the submission is accepted.</span></p>
-        <p class="quote">${esc(v.findings)}</p>
+        ${v.findings.trim() ? `<p class="quote">${esc(v.findings)}</p>` : ""}
         ${A("Issue verified? No → <b>Send supplier submission accepted message</b> (end) · CRUD · U (Compliance Status → Compliant)")}
         <button type="button" class="link-btn" data-action="srm-reopen" id="btn-reopen">Reopen flag</button>`;
     } else if (v.outcome === "escalated") {
@@ -1528,7 +1576,7 @@ function screen2() {
         ${A("Issue verified? Yes → <b>Contacts S&amp;C Director</b> · Workflow step · no dedicated story")}`;
     } else {
       verify = `<label class="sfield"><span>Reviewer</span><input class="ctl" id="f-srm-reviewer" data-bind="srm.reviewer" type="text" value="${esc(v.reviewer)}"></label>
-        <label class="sfield"><span>Review findings</span><textarea class="ctl" id="f-srm-findings" data-bind="srm.findings" rows="3">${esc(v.findings)}</textarea></label>
+        <label class="sfield"><span>Review findings</span><textarea class="ctl${v.err ? " ctl-error" : ""}" id="f-srm-findings" data-bind="srm.findings" data-ghost rows="3"${v.err ? ' aria-invalid="true" aria-describedby="err-f-srm-findings"' : ""}>${esc(v.findings)}</textarea>${v.err ? `<p class="ferr" id="err-f-srm-findings" role="alert">${esc(v.err)}</p>` : ""}${ghostTip("srm.findings")}</label>
         <div class="actions">
           <button type="button" class="button button-primary" data-action="srm-confirm" id="btn-confirm">Confirm violation</button>
           <button type="button" class="button button-secondary" data-action="srm-not" id="btn-not">Not a violation</button>
@@ -1651,7 +1699,7 @@ function screen3() {
   } else if (d.mode === "assign") {
     const a = ctlError("correctiveAction", "f-dir-correctiveAction"), o = ctlError("owner", "f-dir-owner"), r = ctlError("responseDue", "f-dir-responseDue");
     decision = `<label class="sfield"><span>Corrective Action</span>
-        <textarea class="ctl${a.cls}" id="f-dir-correctiveAction" data-bind="dir.correctiveAction" rows="3"${a.attrs}>${esc(d.correctiveAction)}</textarea>${a.msg}</label>
+        <textarea class="ctl${a.cls}" id="f-dir-correctiveAction" data-bind="dir.correctiveAction" data-ghost rows="3"${a.attrs}>${esc(d.correctiveAction)}</textarea>${a.msg}${ghostTip("dir.correctiveAction")}</label>
       <div class="dtwo">
         <label class="sfield"><span>Owner</span><input class="ctl${o.cls}" id="f-dir-owner" data-bind="dir.owner" type="text" value="${esc(d.owner)}"${o.attrs}>${o.msg}</label>
         <label class="sfield"><span>Response Due Date</span><input class="ctl${r.cls}" id="f-dir-responseDue" data-bind="dir.responseDue" type="date" max="2099-12-31" value="${esc(d.responseDue)}"${r.attrs}>${r.msg}</label>
@@ -1664,7 +1712,7 @@ function screen3() {
   } else if (d.mode === "dismiss") {
     const r = ctlError("dismissalReason", "f-dir-dismissalReason");
     decision = `<label class="sfield"><span>Dismissal Reason</span>
-        <textarea class="ctl${r.cls}" id="f-dir-dismissalReason" data-bind="dir.dismissalReason" rows="3" aria-required="true"${r.attrs}>${esc(d.dismissalReason)}</textarea>${r.msg}</label>
+        <textarea class="ctl${r.cls}" id="f-dir-dismissalReason" data-bind="dir.dismissalReason" data-ghost rows="3" aria-required="true"${r.attrs}>${esc(d.dismissalReason)}</textarea>${r.msg}${ghostTip("dir.dismissalReason")}</label>
       <div class="actions">
         <button type="button" class="button button-danger" data-action="dir-dismiss" id="btn-dismiss">Dismiss flag</button>
         <button type="button" class="link-btn" data-action="dir-cancel">Cancel</button>
@@ -1791,10 +1839,13 @@ function render() {
 function refreshLive() {
   app.querySelectorAll("[data-live]").forEach((n) => { const fn = LIVE[n.dataset.live]; if (fn) n.innerHTML = fn(); });
 }
+/* Offline and upload-failure simulation only matter while the supplier is filling in the form */
+function simsAvailable() { return state.screen === 1 && state.role === "Supplier" && !state.submitted; }
 function go(n) {
   if (!reachable(n)) return;
   state.screen = n;
   state.role = OWNER[n];
+  if (n !== 1) { state.simOffline = false; state.simFail = false; }
   render();
   window.scrollTo(0, 0);
   const h = app.querySelector(".screen-title");
@@ -1905,6 +1956,8 @@ function submitForm() {
 function runSubmission() {
   const s = state, t = tm();
   s.pending = null;
+  s.simOffline = false;
+  s.simFail = false;
   s.submissionId = SUB_ID;
   s.submissionDate = subDate();
   s.syncStatus = "Synced";
@@ -2105,7 +2158,13 @@ const ACTIONS = {
     focusId("srm-case-title");
   },
   "srm-confirm": () => {
-    if (!state.srm.findings.trim()) state.srm.findings = DEFAULT_FINDINGS;
+    if (!state.srm.findings.trim()) {
+      state.srm.err = msg3("Review findings", "The field is empty, so the director won't know why you confirmed the violation", "Describe what you checked and what you found");
+      render();
+      focusId("f-srm-findings");
+      return;
+    }
+    state.srm.err = "";
     state.srm.verified = true;
     render();
     focusId("btn-escalate");
@@ -2263,8 +2322,18 @@ app.addEventListener("click", (e) => {
 });
 
 /* Submit is a plain button (preview panes can block real form submission); Enter still submits */
+/* Scripted typing: swallow typed characters and type the script instead (keyboards and on-screen keyboards) */
+app.addEventListener("beforeinput", (e) => {
+  const el = e.target;
+  if (!el.matches || !el.matches("[data-ghost]")) return;
+  if (e.inputType === "insertText" || e.inputType === "insertLineBreak" || e.inputType === "insertFromPaste") {
+    e.preventDefault();
+    ghostAdvance(el);
+  }
+});
 app.addEventListener("keydown", (e) => {
   const el = e.target;
+  if (e.key === "Enter" && el.matches && el.matches("input[data-ghost]")) { e.preventDefault(); ghostAdvance(el); return; }
   if (e.key === "Enter" && el.tagName === "INPUT" && !["checkbox", "radio", "file"].includes(el.type) && el.closest("#supplier-form")) {
     e.preventDefault();
     submitForm();
@@ -2278,6 +2347,7 @@ function afterEdit(path, el) {
     if (state.messageKind === "error" && state.syncStatus !== "Failed") state.message = "";
   }
   if (path.startsWith("dir.")) delete state.dir.errors[path.slice(4)];
+  if (path === "srm.findings") state.srm.err = "";
   const f = el.closest(".field");
   if (f && f.classList.contains("field-error")) {
     f.classList.remove("field-error");
@@ -2316,6 +2386,18 @@ app.addEventListener("change", (e) => {
   if (!path) return;
   if (el.type === "checkbox") { setPath(path, el.checked); afterEdit(path, el); render(); }
   else if (el.tagName === "SELECT") { setPath(path, el.value); afterEdit(path, el); render(); }
+});
+
+/* Prototype shortcuts: O = Simulate offline, U = Simulate upload failure (screen 1 only, never while typing) */
+document.addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || modal || wf.pinned || !simsAvailable()) return;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  const k = e.key.toLowerCase();
+  if (k !== "o" && k !== "u") return;
+  e.preventDefault();
+  ACTIONS[k === "o" ? "toggle-offline" : "toggle-fail"]();
+  toast(k === "o" ? (state.simOffline ? "Simulating offline" : "Back online") : (state.simFail ? "The next upload will fail" : "Upload failure off"));
 });
 
 /* Real connection events plus the prototype's Simulate offline switch */
