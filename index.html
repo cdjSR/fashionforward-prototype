@@ -639,8 +639,14 @@ table.dense { width: 100%; min-width: 760px; border-collapse: collapse; font-siz
 .proto-sims { display: flex; flex-wrap: wrap; gap: 6px; }
 .hk { font-weight: 800; text-decoration: underline dotted; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 .ghost-tip { display: inline-flex; align-items: center; gap: 6px; width: fit-content; margin-top: 6px; padding: 3px 9px; border-radius: 999px; background: #1f2522; color: #e6ece8; font: 600 11.5px/1.4 "DM Sans", sans-serif; letter-spacing: 0; text-transform: none; }
-.ghost-tip kbd { padding: 0 5px; border: 1px solid #5a6a63; border-radius: 4px; font: 600 10px/15px "DM Sans", sans-serif; }
+.ghost-tip kbd { flex: 0 0 auto; white-space: nowrap; padding: 0 5px; border: 1px solid #5a6a63; border-radius: 4px; font: 600 10px/15px "DM Sans", sans-serif; }
 .ghost-tip.done { background: #e3ece7; color: #2f6d4b; }
+.ghost-btn { margin-top: 14px; border: 0; cursor: pointer; }
+.ghost-btn:hover { background: #2c3631; }
+.tag-new { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 5px; background: #2c5282; color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+.table-wrap { position: relative; max-width: 100%; }
+.btn-sm { min-height: 32px; padding: 4px 14px; font-size: 13px; }
+.ro-val { margin: 0; font-size: 14px; }
 .sfield .ghost-tip { margin-top: 6px; }
 .mfa { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid #cadfd1; border-radius: 999px; background: #edf6f0; color: #2f6d4b; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .mfa::before { width: 7px; height: 7px; border-radius: 50%; background: #3f8a63; content: ""; }
@@ -771,8 +777,8 @@ const PERMS = {
 
 /* Timeline. Cycle 0 is the first submission; cycle 1 is a resubmission after "Update submission". */
 const TIMES = [
-  { submitted: "1 Dec 2026, 09:14", flagged: "1 Dec 2026, 10:26", gap: "1h 12m", srmOpen: "1 Dec 2026, 14:05", srmDone: "1 Dec 2026, 15:40", dir: "2 Dec 2026, 11:30", sent: "3 Dec 2026, 09:05", reply: "3 Dec 2026, 10:12", subDate: "2026-12-01", due: "2026-12-08" },
-  { submitted: "3 Dec 2026, 11:20", flagged: "3 Dec 2026, 12:02", gap: "42m", srmOpen: "3 Dec 2026, 13:10", srmDone: "3 Dec 2026, 13:40", dir: "3 Dec 2026, 14:30", sent: "3 Dec 2026, 15:00", reply: "3 Dec 2026, 15:45", subDate: "2026-12-03", due: "2026-12-10" },
+  { submitted: "1 Dec 2026, 09:14", flagged: "1 Dec 2026, 10:26", gap: "1h 12m", srmOpen: "3 Dec 2026, 09:10", srmDone: "3 Dec 2026, 09:40", dir: "3 Dec 2026, 11:30", sent: "3 Dec 2026, 14:05", reply: "3 Dec 2026, 15:20", subDate: "2026-12-01", due: "2026-12-08" },
+  { submitted: "3 Dec 2026, 16:40", flagged: "3 Dec 2026, 17:22", gap: "42m", srmOpen: "3 Dec 2026, 17:45", srmDone: "3 Dec 2026, 17:58", dir: "3 Dec 2026, 18:20", sent: "3 Dec 2026, 18:40", reply: "3 Dec 2026, 19:05", subDate: "2026-12-03", due: "2026-12-10" },
 ];
 const tm = () => TIMES[Math.min(state.cycle, 1)];
 const subDate = () => tm().subDate;
@@ -794,6 +800,7 @@ const OPEN_STATUSES = ["Pending", "Flagged", "Under Review", "Corrective Action"
 /* Data dictionary · Priority: High, Medium, Low (default Medium) */
 const PRIORITIES = ["High", "Medium", "Low"];
 const priority = (v) => (PRIORITIES.includes(v) ? v : "Medium");
+const SUPPLIER_CONTACTS = ["Maria Santos, Meridian Textiles Ltd.", "Rahim Uddin, Meridian Textiles Ltd."];
 const FORM_TYPES = ["Certification and compliance", "Social responsibility", "Product safety"];
 
 const DEFAULT_FORM = () => ({
@@ -801,17 +808,20 @@ const DEFAULT_FORM = () => ({
   certificationType: "SA8000 social compliance certificate",
   certificationNumber: "",
   issuingBody: "",
-  issueDate: "2024-03-15",
-  certificationExpiry: "2026-11-30",
+  issueDate: "",
+  certificationExpiry: "",
   contactName: "Maria Santos",
   contact: "maria.santos@meridiantextiles.com.bd",
   notes: "",
   confirmed: false,
 });
-const DEFAULT_DOC = () => ({ name: "SA8000_certificate.pdf", size: 1_200_000, type: "application/pdf" });
+/* The certificate Maria scans: the original, or the renewed one after "Update submission" */
+const DEFAULT_DOC = () => (state.cycle
+  ? { name: "SA8000_certificate_renewed.pdf", size: 1_400_000, type: "application/pdf" }
+  : { name: "SA8000_certificate.pdf", size: 1_200_000, type: "application/pdf" });
 const DEFAULT_SRM = () => ({ caseOpen: false, reviewer: SRM_NAME, findings: "", err: "", verified: false, outcome: null, f: { supplier: "", due: "", overdue: "", type: "" } });
 const DEFAULT_DIR = () => ({
-  listOpen: true, mode: null, outcome: null,
+  listOpen: true, seen: false, mode: null, outcome: null,
   correctiveAction: "",
   owner: "Maria Santos, Meridian Textiles Ltd.",
   responseDue: tm().due,
@@ -831,7 +841,11 @@ function initialState() {
     lang: "English",
     cycle: 0,
     form: DEFAULT_FORM(),
-    document: DEFAULT_DOC(),
+    document: null,
+    home: true,           // supplier starts on "Your requests" (3a AC1: start a request)
+    replyMode: false,
+    replyText: "",
+    replyErr: "",
     submissionId: "",
     submissionDate: "",
     syncStatus: "Draft",
@@ -881,14 +895,17 @@ function dropEv(keys) {
    would write, like the scripted-typing scenes in games.
    --------------------------------------------------------------------- */
 const GHOST = {
-  "form.certificationNumber": { who: "Maria Santos", text: () => "SA-2024-03817" },
+  "form.certificationNumber": { who: "Maria Santos", text: () => state.cycle ? "SA-2026-04112" : "SA-2023-03817" },
   "form.issuingBody": { who: "Maria Santos", text: () => "Dhaka Social Audit Services Ltd." },
-  "form.notes": { who: "Maria Santos", text: () => state.correcting
-    ? "Renewed SA8000 certificate attached. It was issued on 2 Dec 2026 after the renewal audit."
-    : "Our SA8000 renewal audit is booked for 12 Dec 2026. We'll upload the new certificate as soon as it's issued." },
-  "srm.findings": { who: SRM_NAME, text: () => `Certificate expired ${fmt(state.form.certificationExpiry)}, before the ${fmt(subDate())} Submission Date. No renewed certificate on file, so the flag stands.` },
-  "dir.correctiveAction": { who: DIR_NAME, text: () => "Upload a renewed SA8000 certificate that is valid on the Submission Date, and confirm the date of the renewal audit." },
-  "dir.dismissalReason": { who: DIR_NAME, text: () => `${SRM_NAME} received the renewed certificate by email on 2 Dec 2026 and checked it against the certification body's register.` },
+  "form.issueDate": { who: "Maria Santos", date: true, text: () => state.cycle ? "2026-12-03" : "2023-12-01" },
+  "form.certificationExpiry": { who: "Maria Santos", date: true, text: () => state.cycle ? "2029-12-02" : "2026-11-30" },
+  "form.notes": { who: "Maria Santos", text: () => state.cycle
+    ? "Renewed SA8000 certificate attached. It was issued today, 3 Dec 2026."
+    : "Our SA8000 renewal is in progress with the certification body. We'll upload the new certificate as soon as it's issued." },
+  "srm.findings": { who: SRM_NAME, text: () => `Checked ${(state.document || DEFAULT_DOC()).name} against the certification body's register. The certificate on file expires on ${fmt(state.form.certificationExpiry)}.` },
+  "dir.correctiveAction": { who: DIR_NAME, text: () => "Upload your renewed SA8000 certificate and resubmit this form with its new Certification Expiry." },
+  "dir.dismissalReason": { who: DIR_NAME, text: () => "The certification body confirmed by phone that the renewal was approved on 28 Nov 2026 and the certificate was issued late. Treating this as an administrative delay." },
+  replyText: { who: "Maria Santos", text: () => `Our details are accurate: the certificate expired on ${fmt(state.form.certificationExpiry)} because the renewal audit was delayed. We expect the renewed certificate by 12 Dec 2026.` },
 };
 const GHOST_STEP = 3;
 function ghostTip(path) {
@@ -898,7 +915,14 @@ function ghostTip(path) {
   return `<span class="ghost-tip${done ? " done" : ""}" id="${id}">${ghostTipText(path, done)}</span>`;
 }
 function ghostTipText(path, done) {
-  return done ? "Done" : `<kbd>any key</kbd> Click here and type any keys to write as ${esc(GHOST[path].who)}`;
+  if (done) return "Done";
+  return GHOST[path].date
+    ? `<kbd>any key</kbd> Enter the date from the certificate`
+    : `<kbd>any key</kbd> Type to write as ${esc(GHOST[path].who)}`;
+}
+function updateTip(path) {
+  const tip = document.getElementById("gt-" + path.replace(/\./g, "-"));
+  if (tip) { const done = getPath(path) === GHOST[path].text(); tip.classList.toggle("done", done); tip.innerHTML = ghostTipText(path, done); }
 }
 function getPath(path) { return path.split(".").reduce((o, k) => o[k], state); }
 function ghostAdvance(el) {
@@ -906,14 +930,13 @@ function ghostAdvance(el) {
   const cur = el.value;
   if (cur === script) return;
   const base = script.startsWith(cur) ? cur.length : 0;
-  const next = script.slice(0, Math.min(script.length, base + GHOST_STEP));
+  const next = GHOST[path].date ? script : script.slice(0, Math.min(script.length, base + GHOST_STEP));
   el.value = next;
-  el.setSelectionRange(next.length, next.length);
+  if (el.type !== "date") el.setSelectionRange(next.length, next.length);
   setPath(path, next);
   afterEdit(path, el);
   refreshLive();
-  const tip = document.getElementById("gt-" + path.replace(/\./g, "-"));
-  if (tip) { const done = next === script; tip.classList.toggle("done", done); tip.innerHTML = ghostTipText(path, done); }
+  updateTip(path);
 }
 
 /* ---------------------------------------------------------------------
@@ -1022,24 +1045,31 @@ function valBox() {
    Prototype bar
    --------------------------------------------------------------------- */
 function nextAction() {
-  const s = state, d = s.dir, v = s.srm;
+  const s = state, d = s.dir, v = s.srm, f = s.form;
   const owner = OWNER[s.screen];
   if (s.role !== owner) return { text: `You're viewing as ${s.role}, so this record is blocked. Switch View as to ${owner} to continue.`, role: owner };
   switch (s.screen) {
     case 1:
+      if (s.home) return s.submitted
+        ? { text: "Open the request to see its status.", target: "btn-start" }
+        : { text: "Start the Certification and compliance request.", target: "btn-start" };
       if (s.syncStatus === "Queued") return { text: "Uploading. Sync Status shows Queued until the upload finishes." };
       if (s.syncStatus === "Failed") return { text: "The upload failed. Retry it.", target: "btn-retry" };
       if (s.pending && !isOnline()) return { text: "Saved on this device with Sync Status Draft. Turn off Simulate offline and it uploads by itself." };
       if (s.submitted) {
-        if (s.check === "flagged") return { text: "The submission was flagged. Continue as Supplier Relations." };
+        if (s.check === "flagged") return reachable(2) && !s.srm.caseOpen
+          ? { text: "The submission was flagged. Continue as Supplier Relations." }
+          : { text: "The status history shows every review step so far." };
         if (s.cycle > 0) return { text: "Resubmission received. This path ends here. Restart to try another branch." };
-        return { text: "The submission was accepted, so this path ends here. Restart and keep an expiry before 1 Dec 2026 to see the flagged path." };
+        return { text: "Accepted, so this path ends here. Restart and enter the certificate's dates to see the flagged path." };
       }
-      if (!s.form.confirmed) return { text: "Tick the confirmation box, then submit the form.", target: "f-form-confirmed" };
+      if (!f.issueDate || !f.certificationExpiry) return { text: "Click Issue date, then Certification Expiry, and press any key in each to enter the dates from Maria's certificate.", target: !f.issueDate ? "f-form-issueDate" : "f-form-certificationExpiry" };
+      if (!s.document) return { text: "Attach Maria's scanned certificate.", target: "btn-ghost-attach" };
+      if (!f.confirmed) return { text: "Tick the confirmation box, then submit the form.", target: "f-form-confirmed" };
       return { text: "Submit the form.", target: "btn-submit" };
     case 2:
       if (!v.caseOpen) return srmRows().some((r) => r.ours)
-        ? { text: "Open the Meridian Textiles Ltd. request.", target: "row-srm" }
+        ? { text: "A new flag arrived. Open the Meridian Textiles Ltd. request.", target: "row-srm" }
         : { text: "The Meridian Textiles Ltd. request is filtered out. Clear the filters.", target: "btn-srm-clear" };
       if (v.outcome === "closed") return { text: "Flag closed and supplier notified. Use Reopen flag to try the other branch." };
       if (v.outcome === "escalated") return { text: "Escalated. Continue as Sustainability and Compliance." };
@@ -1050,7 +1080,7 @@ function nextAction() {
       if (d.outcome === "dismissed") return { text: "Flag dismissed. Use Reopen decision to try the other branch." };
       if (d.outcome === "assigned") return { text: "Corrective action assigned. Continue as Supplier Relations." };
       if (d.listOpen) return dirRows().some((r) => r.ours)
-        ? { text: "Open the Meridian Textiles Ltd. record.", target: "row-ours" }
+        ? { text: "An escalated flag arrived. Open the Meridian Textiles Ltd. record.", target: "row-ours" }
         : { text: "The Meridian Textiles Ltd. record is filtered out. Clear the filters.", target: "btn-dir-clear" };
       if (d.mode === "assign") return d.correctiveAction.trim()
         ? { text: "Check the owner and Response Due Date, then save.", target: "btn-assign-save" }
@@ -1060,11 +1090,12 @@ function nextAction() {
     case 4:
       return s.contactSent ? { text: "Sent. Continue as Supplier." } : { text: "Send the corrective action to the supplier.", target: "btn-send" };
     default:
-      return s.reply === "correct"
-        ? { text: "End of this prototype. Restart to try another branch." }
-        : { text: "Choose Update submission or Information is correct.", target: "reply-actions" };
+      if (s.reply === "correct") return { text: "End of this prototype. Restart to try another branch." };
+      if (s.replyMode) return { text: "Click the explanation box and type any keys to write Maria's response, then send it.", target: "f-replyText" };
+      return { text: "Choose Update submission or Information is correct.", target: "reply-actions" };
   }
 }
+
 function protoBar() {
   const steps = STEPS.map((st) => {
     const cur = st.n === state.screen, can = reachable(st.n);
@@ -1087,7 +1118,6 @@ function protoBar() {
       ${nx.target ? `<button type="button" class="proto-btn" data-action="show-me" data-target="${nx.target}">Show me</button>` : ""}
       ${nx.role ? `<button type="button" class="proto-go" data-action="set-role" data-role="${esc(nx.role)}">View as ${esc(nx.role)}</button>` : ""}
       ${next ? `<button type="button" class="proto-go" data-action="goto" data-screen="${next}">${CONTINUE_AS[next]} →</button>` : ""}
-      <span class="proto-note">No real notifications are sent</span>
     </div>
   </nav>`;
 }
@@ -1171,19 +1201,16 @@ function formBody() {
   const s = state, f = s.form, e = s.errors, doc = s.document;
   const busy = s.syncStatus === "Queued";
   const certOptions = opts(["SA8000 social compliance certificate", "Environmental management", "Labor standards", "Quality management", "Product safety"], f.certificationType, "Select a certification");
+  const dateCtl = (path, err) => `<input ${inputAttrs(path, { required: true, error: err })} data-ghost type="date" max="2099-12-31" value="${esc(getPath(path))}">${ghostTip(path)}`;
   return `<div data-live="issues">${issuesInner()}</div>
 
   <section class="form-section">
     <div class="section-heading"><span>01</span><div><h2>About this form</h2></div></div>
-    <div class="field-grid three">
-      ${field({ label: "Supplier ID", control: `<input readonly type="text" value="${SUPPLIER_ID}">` })}
+    <div class="field-grid two">
       ${field({ label: "Form Type", required: true, control: `<select ${inputAttrs("form.formType", { required: true })}>${opts(FORM_TYPES, f.formType)}</select>` })}
-      ${field({ label: "Submission ID", control: `<input readonly type="text" value="${esc(s.submissionId || "Not assigned")}">` })}
       ${field({ label: "Batch Number", control: `<input readonly type="text" value="${BATCH}">` })}
-      ${field({ label: "Submission Date", control: `<input readonly type="text" value="${esc(s.submissionDate ? fmt(s.submissionDate) : "Not submitted")}">` })}
-      ${field({ label: "Compliance Status", control: `<input readonly type="text" value="${esc(s.complianceStatus)}">` })}
     </div>
-    ${A("Supplier ID → D1 User Accounts · Form Type, Submission ID, Submission Date, Compliance Status → D3 Submissions · Batch Number → D5 Batch Records via P5 Connect Certification Form to Batch")}
+    ${A("Form Type → D3 Submissions (set by the request, editable) · Batch Number → D5 Batch Records via P5 Connect Certification Form to Batch")}
   </section>
 
   <section class="form-section">
@@ -1192,11 +1219,10 @@ function formBody() {
       ${field({ label: "Certification type", required: true, error: e.certificationType, control: `<select ${inputAttrs("form.certificationType", { required: true, error: e.certificationType })}>${certOptions}</select>` })}
       ${field({ label: "Certification number (optional)", control: `<input ${inputAttrs("form.certificationNumber")} data-ghost placeholder="e.g. SA-2023-4281" type="text" value="${esc(f.certificationNumber)}">${ghostTip("form.certificationNumber")}` })}
       ${field({ label: "Issuing body (optional)", control: `<input ${inputAttrs("form.issuingBody")} data-ghost type="text" value="${esc(f.issuingBody)}">${ghostTip("form.issuingBody")}` })}
-      ${field({ label: "Issue date", required: true, error: e.issueDate, control: `<input ${inputAttrs("form.issueDate", { required: true, error: e.issueDate })} type="date" max="2099-12-31" value="${esc(f.issueDate)}">` })}
-      ${field({ label: "Certification Expiry", required: true, error: e.certificationExpiry, warn: expiryWarn(), hint: "Must match the date on the certificate", control: `<input ${inputAttrs("form.certificationExpiry", { required: true, error: e.certificationExpiry })} type="date" max="2099-12-31" value="${esc(f.certificationExpiry)}">` })}
-      ${field({ label: "Certification Status", control: `<input readonly type="text" value="${esc(s.certificationStatus)}">` })}
+      ${field({ label: "Issue date", required: true, error: e.issueDate, control: dateCtl("form.issueDate", e.issueDate) })}
+      ${field({ label: "Certification Expiry", required: true, error: e.certificationExpiry, warn: expiryWarn(), hint: "Must match the date on the certificate", control: dateCtl("form.certificationExpiry", e.certificationExpiry) })}
     </div>
-    ${A("3a · AC3 checked before submission: the Certification Expiry warning names the field, why and what to enter (the same rule flags the form after submission) · Certification Expiry, Certification Status → D5 Batch Records")}
+    ${A("3a · AC3 checked before submission: the Certification Expiry warning names the field, why and what to enter (the same rule flags the form after submission) · Certification Expiry → D5 Batch Records")}
   </section>
 
   <section class="form-section">
@@ -1217,6 +1243,7 @@ function formBody() {
         <label class="button button-secondary">${icon("camera", 17)} Take photo<input class="file-input" type="file" accept="image/*" capture="environment"></label>
         <label class="button button-secondary">${icon("upload", 17)} ${doc ? "Replace file" : "Choose file"}<input class="file-input" type="file" accept=".pdf,.jpg,.jpeg,.png"></label>
       </div>
+      ${doc ? "" : `<button type="button" class="ghost-tip ghost-btn" data-action="ghost-attach" id="btn-ghost-attach"><kbd>click</kbd> Attach Maria's scanned certificate</button>`}
     </div>
     ${e.document ? `<p class="standalone-error" role="alert">${esc(e.document)}</p>` : ""}
   </section>
@@ -1228,6 +1255,7 @@ function formBody() {
       ${field({ label: "Email or phone", required: true, error: e.contact, control: `<input ${inputAttrs("form.contact", { required: true, error: e.contact })} type="text" value="${esc(f.contact)}">` })}
     </div>
     ${field({ label: "Notes for the reviewer (optional)", control: `<textarea ${inputAttrs("form.notes")} data-ghost maxlength="500" rows="3">${esc(f.notes)}</textarea>${ghostTip("form.notes")}` })}
+    ${A("Contact name and Email or phone are filled in from the signed-in account (D1 User Accounts); everything Maria reads off the certificate is typed by her")}
   </section>
 
   <section class="confirmation ${e.confirmed ? "confirmation-error" : ""}">
@@ -1263,66 +1291,98 @@ function contactLine() {
 }
 
 /* Screen 1 after submitting: the record stays visible with the result on top */
+/* Screen 1 after submitting: the record stays visible with the result on top. The banner follows the case. */
+function resultBanner() {
+  const s = state, t = tm();
+  const ok = (h, p) => `<div class="banner banner-success" id="result" tabindex="-1"><span class="banner-icon">${icon("check", 18)}</span><div><h2>${h}</h2><p>${p}</p></div></div>`;
+  if (s.check !== "flagged") {
+    return s.cycle > 0
+      ? ok("Resubmission received", `The new Certification Expiry meets the threshold. Certification Status stays Pending until ${SRM_NAME} checks the renewed certificate.`)
+      : ok("Submission accepted", "Your certificate meets the threshold. No action is needed.");
+  }
+  const when = `Flagged ${esc(t.flagged)}, ${t.gap} after submission. FashionForward was notified at the same time.`;
+  if (s.complianceStatus === "Dismissed") return ok("Flag dismissed", `FashionForward reviewed the flag and dismissed it. No action is needed. ${when}`);
+  if (s.complianceStatus === "Compliant") return ok("Flag closed", `${SRM_NAME} checked the flag and confirmed your submission is accepted. ${when}`);
+  const head = s.complianceStatus === "Corrective Action" ? "Corrective action requested" : "Submission flagged for review";
+  return `<div class="banner banner-error" id="result" tabindex="-1"><span class="banner-icon">${icon("alert", 18)}</span><div>
+      <h2>${head}</h2><p>${when}</p>
+      <ul>${s.validationErrors.map((v) => `<li>${esc(v)}</li>`).join("")}</ul></div></div>`;
+}
+
 function submittedView() {
   const s = state, f = s.form, doc = s.document || DEFAULT_DOC(), flagged = s.check === "flagged";
-  let banner;
-  if (flagged) {
-    banner = `<div class="banner banner-error" id="result" tabindex="-1"><span class="banner-icon">${icon("alert", 18)}</span><div>
-        <h2>Submission flagged for review</h2>
-        <p>Flagged ${esc(tm().flagged)}, ${tm().gap} after submission. FashionForward was notified at the same time.</p>
-        <ul>${s.validationErrors.map((v) => `<li>${esc(v)}</li>`).join("")}</ul></div></div>
-      ${A("Lane: <b>Compliance Checking System</b> · Step: <b>Check compliance data (AI)</b> → Gateway: <b>Violation flagged?</b> Yes → <b>Flag violation</b> · 3a · AC3 the same rule runs after submission as the flagging rule · P4 Validate Submission → D3 Submissions (Validation Errors)")}
-      <section class="form-section section-gap">
+  const status = flagged || s.cycle > 0;
+  return `${resultBanner()}
+    ${flagged
+      ? A("Lane: <b>Compliance Checking System</b> · Step: <b>Check compliance data (AI)</b> → Gateway: <b>Violation flagged?</b> Yes → <b>Flag violation</b> · 3a · AC3 the same rule runs after submission as the flagging rule · P4 Validate Submission → D3 Submissions (Validation Errors)")
+      : s.cycle > 0
+        ? A("Gateway: <b>Submitted info incorrect?</b> Yes → <b>Submit compliance data to portal</b> again · CRUD · U (resubmission) · Certification Status Pending after a corrected resubmission")
+        : A("Gateway: <b>Violation flagged?</b> No → <b>Send supplier submission accepted message</b> (end) · 1d · AC1 status updated · P6 Display Certification Status")}
+    ${status ? `<section class="form-section section-gap">
         <div class="section-heading"><span>01</span><div><h2>Compliance status</h2></div></div>
-        ${thresholdSplit()}
-        ${contactLine()}
+        ${flagged ? thresholdSplit() + contactLine() : ""}
         ${historyList()}
         ${A("1d · AC1 status history updates at each review step; supplier and FashionForward notified at the same time, within 3 hours · 1d · AC2 Supplier Relations Manager named as contact, response date 7 days after the flag · 1d · AC3 threshold and submitted value side by side · P6 Display Certification Status")}
-      </section>`;
-  } else if (s.cycle > 0) {
-    banner = `<div class="banner banner-success" id="result" tabindex="-1"><span class="banner-icon">${icon("check", 18)}</span><div>
-        <h2>Resubmission received</h2>
-        <p>The new Certification Expiry meets the threshold. Certification Status stays Pending until ${SRM_NAME} verifies the renewed certificate.</p></div></div>
-      ${A("Gateway: <b>Submitted info incorrect?</b> Yes → <b>Submit compliance data to portal</b> again · CRUD · U (resubmission) · Certification Status Pending after a corrected resubmission")}
-      <section class="form-section section-gap">
-        <div class="section-heading"><span>01</span><div><h2>Compliance status</h2></div></div>
-        ${historyList()}
-        ${A("1d · AC1 status history")}
-      </section>`;
-  } else {
-    banner = `<div class="banner banner-success" id="result" tabindex="-1"><span class="banner-icon">${icon("check", 18)}</span><div>
-        <h2>Submission accepted</h2>
-        <p>Your certificate meets the threshold. No action is needed.</p></div></div>
-      ${A("Gateway: <b>Violation flagged?</b> No → <b>Send supplier submission accepted message</b> (end) · 1d · AC1 status updated · P6 Display Certification Status")}`;
-  }
-  return `${banner}
-    <section class="form-section${flagged || s.cycle > 0 ? "" : " section-gap"}">
-      <div class="section-heading"><span>${flagged || s.cycle > 0 ? "02" : "01"}</span><div><h2>Submission</h2></div></div>
+      </section>` : ""}
+    <section class="form-section${status ? "" : " section-gap"}">
+      <div class="section-heading"><span>${status ? "02" : "01"}</span><div><h2>Submission</h2></div></div>
       <dl class="ro-grid">
         ${roItem("Submission ID", SUB_ID)}
         ${roItem("Submission Date", fmt(s.submissionDate))}
         ${roItem("Form Type", esc(f.formType))}
         ${roItem("Sync Status", esc(s.syncStatus))}
         ${roItem("Compliance Status", statusPill(s.complianceStatus))}
-        ${roItem("Validation Errors", s.validationErrors.length ? String(s.validationErrors.length) : "None")}
-        ${roItem("Certification type", esc(f.certificationType))}
-        ${roItem("Certification Expiry", fmt(f.certificationExpiry), flagged ? "bad" : "")}
         ${roItem("Certification Status", esc(s.certificationStatus))}
+        ${roItem("Certification type", esc(f.certificationType))}
+        ${roItem("Issue date", fmt(f.issueDate))}
+        ${roItem("Certification Expiry", fmt(f.certificationExpiry), flagged ? "bad" : "")}
         ${roItem("Batch Number", BATCH)}
         ${roItem("Document", `${esc(doc.name)} · ${formatSize(doc.size)}`)}
         ${roItem("Contact", `${esc(f.contactName)} · ${esc(f.contact)}`)}
       </dl>
-      ${A("CRUD · R · Sync Status → D2 Offline Drafts · Submission ID, Submission Date, Form Type, Compliance Status, Validation Errors → D3 Submissions · Certification Expiry, Certification Status, Batch Number → D5 Batch Records")}
+      ${A("CRUD · R · Sync Status → D2 Offline Drafts · Submission ID, Submission Date, Form Type, Compliance Status → D3 Submissions · Certification Expiry, Certification Status, Batch Number → D5 Batch Records")}
     </section>`;
+}
+
+/* Supplier home: only this supplier's requests (4c AC3); the supplier starts a request here (3a AC1) */
+function supplierHome() {
+  const s = state;
+  const ourDue = s.check === "flagged" ? s.dir.responseDue : "2026-12-04";
+  const ourBtn = s.submitted ? "View" : s.submissionId ? "Continue" : "Start";
+  const rows = [
+    { form: s.form.formType, id: s.submissionId || "Not assigned", batch: BATCH, due: fmt(ourDue), sync: s.syncStatus, status: s.complianceStatus, ours: true },
+    { form: "Product safety", id: "Not assigned", batch: "FFB-MTX-121-CTG", due: "18 Dec 2026", sync: "Draft", status: "Pending", btn: "Start" },
+    { form: "Social responsibility", id: "SUB-2026-417960", batch: "FFB-MTX-097-DHK", due: "14 Nov 2026", sync: "Synced", status: "Compliant", btn: "View" },
+  ];
+  const body = rows.map((r) => `<tr class="${r.ours ? "ours" : ""}">
+      <td>${esc(r.form)}</td><td>${esc(r.id)}</td><td>${r.batch}</td><td>${esc(r.due)}</td><td>${esc(r.sync)}</td><td>${statusPill(r.status)}</td>
+      <td>${r.ours
+        ? `<button type="button" class="button ${ourBtn === "Start" ? "button-primary" : "button-secondary"} btn-sm" data-action="open-form" id="btn-start">${ourBtn}</button>`
+        : `<button type="button" class="button button-secondary btn-sm" aria-disabled="true" data-tip="Not part of this prototype">${r.btn}</button>`}</td>
+    </tr>`).join("");
+  return `<div class="title-row">
+      <div>
+        <p class="eyebrow">Supplier compliance</p>
+        <h1 class="screen-title" tabindex="-1">Your requests</h1>
+        ${A("Lane: <b>Supplier</b> · 3a · AC1 the supplier starts a request here, online or offline · 4c · AC3 only Meridian Textiles Ltd. (FFS-004218) requests and submissions · CRUD · R")}
+      </div>
+    </div>
+    <div class="table-wrap"><table class="dense" style="min-width:720px">
+      <thead><tr><th scope="col">Form Type</th><th scope="col">Submission ID</th><th scope="col">Batch Number</th><th scope="col">Due</th><th scope="col">Sync Status</th><th scope="col">Compliance Status</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+      <tbody>${body}</tbody>
+    </table></div>`;
 }
 
 function screen1() {
   const s = state;
+  if (s.home) {
+    return `<main class="app-shell"><section class="portal-card">${supplierHeader()}<div class="form-content">${supplierHome()}</div></section></main>`;
+  }
   return `<main class="app-shell">
     <section class="portal-card">
       ${supplierHeader()}
       <div class="form-content" id="supplier-form">
-        <button class="back-link" type="button" aria-disabled="true" data-tip="Not part of this prototype">${icon("arrow", 16)} Back to my requests</button>
+        <button class="back-link" type="button" data-action="to-home" id="btn-home">${icon("arrow", 16)} Back to my requests</button>
         <div class="title-row">
           <div>
             <p class="eyebrow">Supplier compliance</p>
@@ -1331,7 +1391,6 @@ function screen1() {
           </div>
           <div class="status-list" aria-label="Form status" data-live="status">${statusPills()}</div>
         </div>
-        ${s.submitted ? "" : `<div class="progress-row" data-live="progress">${progressInner()}</div>`}
         <div aria-live="polite" data-live="notice">${noticeInner()}</div>
         ${s.submitted ? submittedView() : formBody()}
       </div>
@@ -1362,27 +1421,33 @@ function msgCard(m) {
 }
 
 /* Only this supplier's rows exist in the supplier view (4c AC3) */
-function supplierRequests() {
-  const s = state;
-  const rows = [
-    [SUB_ID, s.form.formType, BATCH, fmt(s.dir.responseDue), s.syncStatus, s.complianceStatus],
-    ["SUB-2026-417960", "Social responsibility", "FFB-MTX-097-DHK", "14 Nov 2026", "Synced", "Compliant"],
-    ["Not assigned", "Product safety", "FFB-MTX-121-CTG", "18 Dec 2026", "Draft", "Pending"],
-  ];
-  return `<div class="table-wrap"><table class="dense" style="min-width:640px">
-    <thead><tr><th scope="col">Submission ID</th><th scope="col">Form Type</th><th scope="col">Batch Number</th><th scope="col">Due</th><th scope="col">Sync Status</th><th scope="col">Compliance Status</th></tr></thead>
-    <tbody>${rows.map((r, i) => `<tr class="${i === 0 ? "ours" : ""}"><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${statusPill(r[5])}</td></tr>`).join("")}</tbody>
-  </table></div>`;
-}
-
 function screen5() {
   const s = state, d = s.dir, doc = s.document || DEFAULT_DOC();
   const answered = s.reply === "correct";
+  const rt = s.replyErr;
+  let footer = "";
+  if (!answered && !s.replyMode) {
+    footer = `<footer class="form-footer" id="reply-actions" tabindex="-1">
+        <button class="button button-primary" type="button" data-action="reply-update" id="btn-update">Update submission</button>
+        <button class="button button-secondary" type="button" data-action="reply-correct-open" id="btn-correct">Information is correct</button>
+      </footer>
+      ${A("Gateway: <b>Submitted info incorrect?</b> · Update submission = Yes → <b>Submit compliance data to portal</b> (CRUD · U) · Information is correct = No → Give supplier a compliance violation warning → Request a meeting → Confirm Resolution at meeting (beyond this prototype) · 1d open question answered: a flagged supplier is not locked out and can update and resubmit")}`;
+  } else if (!answered) {
+    footer = `<section class="form-section" id="reply-actions" tabindex="-1">
+        <div class="section-heading"><span>04</span><div><h2>Your response</h2></div></div>
+        ${field({ label: "Explain why your information is correct", required: true, error: rt, control: `<textarea id="f-replyText" data-bind="replyText" data-ghost rows="3"${rt ? ' aria-invalid="true"' : ""}>${esc(s.replyText)}</textarea>${ghostTip("replyText")}` })}
+        <div class="actions">
+          <button class="button button-primary" type="button" data-action="reply-send" id="btn-reply-send">Send response</button>
+          <button class="link-btn" type="button" data-action="reply-cancel">Cancel</button>
+        </div>
+        ${A("Gateway: <b>Submitted info incorrect?</b> No → the explanation goes to Maya Chen ahead of the compliance violation warning and meeting")}
+      </section>`;
+  }
   return `<main class="app-shell">
     <section class="portal-card">
       ${supplierHeader()}
       <div class="form-content">
-        <button class="back-link" type="button" aria-disabled="true" data-tip="Not part of this prototype">${icon("arrow", 16)} Back to my requests</button>
+        <button class="back-link" type="button" data-action="to-home">${icon("arrow", 16)} Back to my requests</button>
         <div class="title-row">
           <div>
             <p class="eyebrow">Supplier compliance</p>
@@ -1390,21 +1455,20 @@ function screen5() {
             ${A("Lane: <b>Supplier</b> · Step: <b>Re-verifies request information</b> · 1d")}
           </div>
           <div class="status-list" aria-label="Request status">
-            <span>Response Due Date: ${fmt(d.responseDue)}</span>
             <span class="${syncClass(s.syncStatus)}">Sync Status: ${esc(s.syncStatus)}</span>
             <span class="${STATUS_CLASS[s.complianceStatus]}">Compliance Status: ${esc(s.complianceStatus)}</span>
           </div>
         </div>
         ${answered
-          ? `<div class="notice" id="reply-done" tabindex="-1"><span class="notice-icon">${icon("check", 17)}</span><span>You confirmed your information is correct. ${SRM_NAME} will issue a compliance violation warning and request a meeting; resolution is confirmed at the meeting. <button type="button" class="link-btn" data-action="reply-change">Change answer</button></span></div>`
-          : `<div class="notice notice-warn"><span class="notice-icon">${icon("mail", 17)}</span>Please check submission ${SUB_ID} by ${fmt(d.responseDue)}.</div>`}
+          ? `<div class="notice" id="reply-done" tabindex="-1"><span class="notice-icon">${icon("check", 17)}</span><span>Response sent. ${SRM_NAME} will issue a compliance violation warning and request a meeting; resolution is confirmed at the meeting. <button type="button" class="link-btn" data-action="reply-change">Change answer</button></span></div>`
+          : `<div class="notice notice-warn"><span class="notice-icon">${icon("mail", 17)}</span>FashionForward asked you to check submission ${SUB_ID}.</div>`}
 
         <section class="form-section">
           <div class="section-heading"><span>01</span><div><h2>Compliance status</h2></div></div>
           ${contactLine()}
           ${thresholdSplit()}
           ${historyList()}
-          ${A("1d · AC1 history updates after every review step; flag notified to supplier and FashionForward at the same timestamp, within 3 hours · 1d · AC2 Maya Chen as contact; Response Due Date 8 Dec 2026 = 7 days after the 1 Dec flag · 1d · AC3 threshold and value side by side")}
+          ${A("1d · AC1 history updates after every review step; flag notified to supplier and FashionForward at the same timestamp, within 3 hours · 1d · AC2 Maya Chen as contact; Response Due Date 7 days after the flag · 1d · AC3 threshold and value side by side")}
         </section>
 
         <section class="form-section">
@@ -1414,7 +1478,7 @@ function screen5() {
         </section>
 
         <section class="form-section">
-          <div class="section-heading"><span>03</span><div><h2>Your submission and Corrective Action</h2></div></div>
+          <div class="section-heading"><span>03</span><div><h2>Your submission</h2></div></div>
           <dl class="ro-grid">
             ${roItem("Submission ID", SUB_ID)}
             ${roItem("Submission Date", fmt(subDate()))}
@@ -1422,25 +1486,12 @@ function screen5() {
             ${roItem("Certification Expiry", fmt(s.form.certificationExpiry), "bad")}
             ${roItem("Certification Status", esc(s.certificationStatus))}
             ${roItem("Document", `${esc(doc.name)} · ${formatSize(doc.size)}`)}
-            ${roItem("Corrective Action", esc(d.correctiveAction), "full")}
-            ${roItem("Owner", esc(d.owner))}
-            ${roItem("Response Due Date", fmt(d.responseDue))}
+            ${roItem("Validation Errors", esc(s.validationErrors.join(" ")), "full")}
           </dl>
-          <div class="section-gap">${valBox()}</div>
           ${A("CRUD · R · Batch Number, Certification Expiry, Certification Status → D5 Batch Records · Submission ID, Validation Errors → D3 Submissions")}
         </section>
-
-        <section class="form-section">
-          <div class="section-heading"><span>04</span><div><h2>Your requests</h2><p>${SUPPLIER} · ${SUPPLIER_ID}</p></div></div>
-          ${supplierRequests()}
-          ${A("4c · AC3 the Supplier role sees only its own requests and submissions (Supplier ID FFS-004218) · CRUD · R")}
-        </section>
-
-        ${answered ? "" : `<footer class="form-footer" id="reply-actions" tabindex="-1">
-          <button class="button button-primary" type="button" data-action="reply-update" id="btn-update">Update submission</button>
-          <button class="button button-secondary" type="button" data-action="reply-correct" id="btn-correct">Information is correct</button>
-        </footer>
-        ${A("Gateway: <b>Submitted info incorrect?</b> · Update submission = Yes → <b>Submit compliance data to portal</b> (CRUD · U) · Information is correct = No → Give supplier a compliance violation warning → Request a meeting → Confirm Resolution at meeting (beyond this prototype) · 1d open question answered: a flagged supplier is not locked out and can update and resubmit")}`}
+        ${answered && s.replyText ? `<section class="form-section"><div class="section-heading"><span>04</span><div><h2>Your response</h2></div></div><p class="quote">${esc(s.replyText)}</p></section>` : ""}
+        ${footer}
       </div>
     </section>
   </main>`;
@@ -1458,7 +1509,6 @@ function shell(content, activeNav) {
   return `<div class="srm">
     <aside class="srm-side" aria-label="FashionForward workspace">
       <p class="srm-logo">FashionForward</p>
-      <p class="srm-label">Over 200 suppliers</p>
       <ul class="srm-nav">${nav}</ul>
       <div class="srm-foot"><p class="srm-label">Role</p><strong>${esc(state.role)}</strong></div>
     </aside>
@@ -1525,7 +1575,7 @@ function requestsCard() {
   const body = rows.length ? rows.map((r) => {
     const od = isOverdue(r);
     return `<tr class="${od ? "overdue" : ""}${r.ours ? " ours" : ""}${r.ours && state.srm.caseOpen ? " selected" : ""}${r.sub ? " has-sub" : ""}">
-      <td>${r.ours ? `<button type="button" class="cell-link" data-action="srm-open-case" id="row-srm">${esc(r.supplier)}</button>` : `<span tabindex="0" aria-disabled="true" data-tip="Not part of this prototype">${esc(r.supplier)}</span>`}${r.sub ? `<span class="subof">Subcontractor of ${esc(r.sub)}</span>` : ""}</td>
+      <td>${r.ours ? `<button type="button" class="cell-link" data-action="srm-open-case" id="row-srm">${esc(r.supplier)}</button>${!state.srm.caseOpen ? '<span class="tag-new">New</span>' : ""}` : `<span tabindex="0" aria-disabled="true" data-tip="Not part of this prototype">${esc(r.supplier)}</span>`}${r.sub ? `<span class="subof">Subcontractor of ${esc(r.sub)}</span>` : ""}</td>
       <td>${r.id}</td><td>${esc(r.type)}</td>
       <td>${fmt(r.due)}${od ? '<span class="tag-overdue">Overdue</span>' : ""}</td>
       <td>${statusPill(r.status)}</td>
@@ -1575,7 +1625,7 @@ function screen2() {
         </div>
         ${A("Issue verified? Yes → <b>Contacts S&amp;C Director</b> · Workflow step · no dedicated story")}`;
     } else {
-      verify = `<label class="sfield"><span>Reviewer</span><input class="ctl" id="f-srm-reviewer" data-bind="srm.reviewer" type="text" value="${esc(v.reviewer)}"></label>
+      verify = `<div class="sfield"><span>Reviewer</span><p class="ro-val">${SRM_NAME} (you)</p></div>
         <label class="sfield"><span>Review findings</span><textarea class="ctl${v.err ? " ctl-error" : ""}" id="f-srm-findings" data-bind="srm.findings" data-ghost rows="3"${v.err ? ' aria-invalid="true" aria-describedby="err-f-srm-findings"' : ""}>${esc(v.findings)}</textarea>${v.err ? `<p class="ferr" id="err-f-srm-findings" role="alert">${esc(v.err)}</p>` : ""}${ghostTip("srm.findings")}</label>
         <div class="actions">
           <button type="button" class="button button-primary" data-action="srm-confirm" id="btn-confirm">Confirm violation</button>
@@ -1587,7 +1637,7 @@ function screen2() {
       <p class="crumb">Requests / ${SUB_ID}</p>
       <div class="page-head"><div class="page-title">
         <h2 class="screen-title" id="srm-case-title" tabindex="-1" style="margin:0;font:700 22px/1.2 Manrope,sans-serif">Expired social compliance certificate</h2>
-        <div class="pills"><span class="st st-sev">High severity</span>${statusPill(s.complianceStatus)}</div>
+        <div class="pills">${statusPill(s.complianceStatus)}</div>
       </div></div>
       ${A("Lane: <b>Supplier Relations Manager</b> · Step: <b>Review flag</b> (arrives from Flag violation)")}
       <div class="grid2">
@@ -1600,7 +1650,6 @@ function screen2() {
             <div><dt>Policy</dt><dd>${POLICY}</dd></div>
           </dl>
           ${thresholdSplit()}
-          ${valBox()}
           <h3 class="card-h" style="margin-top:18px">Evidence</h3>
           <div class="ev-grid">
             <div class="ev"><span class="ev-type">${fileLabel(doc.type, doc.name)}</span><div style="min-width:0"><b>${esc(doc.name)}</b><span>Expires ${fmt(s.form.certificationExpiry)} · ${formatSize(doc.size)}</span></div></div>
@@ -1657,7 +1706,7 @@ function screen3() {
     const f = d.f, rows = dirRows(), all = dirAllRows();
     const active = Object.values(f).some(Boolean);
     const body = rows.length ? rows.map((r) => `<tr class="${r.ours ? "ours" : ""}${r.sub ? " has-sub" : ""}">
-        <td>${r.ours ? `<button type="button" class="cell-link" data-action="open-case" id="row-ours">${esc(r.supplier)}</button>` : `<span tabindex="0" aria-disabled="true" data-tip="Not part of this prototype">${esc(r.supplier)}</span>`}${r.sub ? `<span class="subof">Subcontractor of ${esc(r.sub)}</span>` : ""}</td>
+        <td>${r.ours ? `<button type="button" class="cell-link" data-action="open-case" id="row-ours">${esc(r.supplier)}</button>${!state.dir.seen ? '<span class="tag-new">New</span>' : ""}` : `<span tabindex="0" aria-disabled="true" data-tip="Not part of this prototype">${esc(r.supplier)}</span>`}${r.sub ? `<span class="subof">Subcontractor of ${esc(r.sub)}</span>` : ""}</td>
         <td>${r.id}</td><td>${esc(r.country)}</td><td>${r.batch}</td><td>${fmt(r.date)}</td>
         <td class="thr">${esc(r.thr)} → <span class="${r.bad ? "bad" : ""}">${esc(r.val)}</span></td>
         <td>${statusPill(r.status)}</td>
@@ -1701,7 +1750,7 @@ function screen3() {
     decision = `<label class="sfield"><span>Corrective Action</span>
         <textarea class="ctl${a.cls}" id="f-dir-correctiveAction" data-bind="dir.correctiveAction" data-ghost rows="3"${a.attrs}>${esc(d.correctiveAction)}</textarea>${a.msg}${ghostTip("dir.correctiveAction")}</label>
       <div class="dtwo">
-        <label class="sfield"><span>Owner</span><input class="ctl${o.cls}" id="f-dir-owner" data-bind="dir.owner" type="text" value="${esc(d.owner)}"${o.attrs}>${o.msg}</label>
+        <label class="sfield"><span>Owner</span><select class="ctl${o.cls}" id="f-dir-owner" data-bind="dir.owner"${o.attrs}>${opts(SUPPLIER_CONTACTS, d.owner)}</select>${o.msg}</label>
         <label class="sfield"><span>Response Due Date</span><input class="ctl${r.cls}" id="f-dir-responseDue" data-bind="dir.responseDue" type="date" max="2099-12-31" value="${esc(d.responseDue)}"${r.attrs}>${r.msg}</label>
       </div>
       <div class="actions">
@@ -1768,8 +1817,8 @@ function screen3() {
           ${roItem("User ID number", USER_ID)}
           ${roItem("User role", "Supplier")}
           ${roItem("Supplier ID", SUPPLIER_ID, "full")}
+          ${roItem("Validation Errors", esc(s.validationErrors.join(" ")), "full")}
         </dl>
-        ${valBox()}
         ${A("CRUD · R · Submission ID, Form Type, Submission Date, Compliance Status, Validation Errors → D3 Submissions · Sync Status → D2 Offline Drafts · Batch Number, Certification Status → D5 Batch Records · User ID number, User role, Supplier ID → D1 User Accounts")}
       </section>
     </div>`, "Labor practice records");
@@ -1781,7 +1830,7 @@ function screen3() {
 function screen4() {
   const s = state, d = s.dir, sent = s.contactSent;
   return shell(`
-    <p class="crumb">Corrective actions / ${SUB_ID}</p>
+    <p class="crumb">Corrective actions / ${SUB_ID} · Assigned by ${DIR_NAME}, ${esc(tm().dir)}</p>
     <div class="page-head">
       <div class="page-title">
         <h1 class="screen-title" tabindex="-1">Expired social compliance certificate</h1>
@@ -1804,7 +1853,6 @@ function screen4() {
           ${roItem("Response Due Date", fmt(d.responseDue))}
           ${roItem("Assigned by", DIR_NAME)}
         </dl>
-        ${valBox()}
       </section>
     </div>`, "Corrective actions");
 }
@@ -2011,7 +2059,7 @@ function deleteDraft() {
   const s = state;
   uploadGen++;
   s.form = DEFAULT_FORM();
-  s.document = DEFAULT_DOC();
+  s.document = null;
   s.submissionId = "";
   s.submissionDate = "";
   s.syncStatus = "Draft";
@@ -2093,6 +2141,13 @@ document.addEventListener("keydown", (e) => {
 /* ---------------------------------------------------------------------
    Actions
    --------------------------------------------------------------------- */
+function findingsOk() {
+  if (state.srm.findings.trim()) { state.srm.err = ""; return true; }
+  state.srm.err = msg3("Review findings", "The field is empty, so there's no record of what you checked", "Describe what you checked and what you found");
+  render();
+  focusId("f-srm-findings");
+  return false;
+}
 function resetDownstream(fromSrm) {
   if (fromSrm) { const f = state.dir.f; state.dir = DEFAULT_DIR(); state.dir.f = f; }
   state.contactSent = false;
@@ -2127,6 +2182,9 @@ const ACTIONS = {
   },
 
   /* Screen 1 */
+  "open-form": () => { state.home = false; render(); window.scrollTo(0, 0); const h = app.querySelector(".screen-title"); if (h) h.focus(); },
+  "to-home": () => { state.home = true; if (state.screen === 1) { render(); window.scrollTo(0, 0); focusId("btn-start"); } else go(1); },
+  "ghost-attach": () => { state.document = DEFAULT_DOC(); delete state.errors.document; markEdited(); render(); focusId("btn-remove-doc"); },
   "submit-form": submitForm,
   "save-draft": saveDraft,
   retry: () => {
@@ -2158,19 +2216,14 @@ const ACTIONS = {
     focusId("srm-case-title");
   },
   "srm-confirm": () => {
-    if (!state.srm.findings.trim()) {
-      state.srm.err = msg3("Review findings", "The field is empty, so the director won't know why you confirmed the violation", "Describe what you checked and what you found");
-      render();
-      focusId("f-srm-findings");
-      return;
-    }
-    state.srm.err = "";
+    if (!findingsOk()) return;
     state.srm.verified = true;
     render();
     focusId("btn-escalate");
   },
   "srm-undo": () => { state.srm.verified = false; render(); focusId("btn-confirm"); },
-  "srm-not": () => confirmModal({
+  "srm-not": () => { if (findingsOk()) ACTIONS["srm-not-confirm"](); },
+  "srm-not-confirm": () => confirmModal({
     title: "Close this flag and tell the supplier their submission is accepted?",
     confirm: "Close flag",
     onConfirm: () => {
@@ -2207,7 +2260,7 @@ const ACTIONS = {
 
   /* Screen 3: records and decision */
   "dir-clear": () => { state.dir.f = { supplier: "", country: "", date: "" }; render(); focusId("row-ours"); },
-  "open-case": () => { state.dir.listOpen = false; render(); window.scrollTo(0, 0); focusId("case-title"); },
+  "open-case": () => { state.dir.listOpen = false; state.dir.seen = true; render(); window.scrollTo(0, 0); focusId("case-title"); },
   "close-case": () => { state.dir.listOpen = true; render(); window.scrollTo(0, 0); focusId("row-ours"); },
   "dir-assign-open": () => { state.dir.mode = "assign"; state.dir.errors = {}; render(); focusId("f-dir-correctiveAction"); },
   "dir-dismiss-open": () => { state.dir.mode = "dismiss"; state.dir.errors = {}; render(); focusId("f-dir-dismissalReason"); },
@@ -2246,7 +2299,6 @@ const ACTIONS = {
         d.mode = null;
         state.complianceStatus = "Dismissed";
         resetDownstream(false);
-        state.validationErrors = [state.validationErrors[0] || expiredMsg(), `Dismissed by ${DIR_NAME}: ${d.dismissalReason.trim()}`];
         logEv("dirDismissed", "Dismissed", `Flag dismissed by the ${DIR_TITLE}.`, tm().dir);
         render();
         toast("Flag dismissed");
@@ -2272,7 +2324,7 @@ const ACTIONS = {
     confirm: "Send",
     onConfirm: () => {
       state.contactSent = true;
-      logEv("sent", "Corrective Action", `${SRM_NAME} sent the corrective action request. Response due ${fmt(state.dir.responseDue)}.`, tm().sent);
+      logEv("sent", "Corrective Action", `${SRM_NAME} sent the corrective action request to ${SUPPLIER}.`, tm().sent);
       render();
       toast(`Sent to ${SUPPLIER}`);
     },
@@ -2292,23 +2344,44 @@ const ACTIONS = {
     s.contactSent = false;
     s.reply = null;
     s.errors = { certificationExpiry: msg3("Certification Expiry", `Your certificate expired on ${fmt(s.form.certificationExpiry)}, before the Submission Date`, "Upload your renewed certificate and enter its new expiry date") };
-    s.message = `Update the highlighted field and submit again. Your Submission ID stays ${SUB_ID}.`;
+    s.form.issueDate = "";
+    s.form.certificationExpiry = "";
+    s.form.certificationNumber = "";
+    s.form.notes = "";
+    s.document = null;
+    s.replyMode = false;
+    s.replyText = "";
+    s.replyErr = "";
+    s.home = false;
+    s.message = `Enter the details from your renewed certificate and attach it. Your Submission ID stays ${SUB_ID}.`;
     s.messageKind = "warn";
     go(1);
     jumpTo("f-form-certificationExpiry");
   },
-  "reply-correct": () => confirmModal({
+  "reply-correct-open": () => { state.replyMode = true; render(); focusId("f-replyText"); },
+  "reply-cancel": () => { state.replyMode = false; state.replyErr = ""; render(); focusId("btn-correct"); },
+  "reply-send": () => {
+    if (!state.replyText.trim()) {
+      state.replyErr = msg3("Explanation", "The field is empty, so FashionForward won't know why you think the information is correct", "Explain why the submitted information is accurate");
+      render();
+      focusId("f-replyText");
+      return;
+    }
+    ACTIONS["reply-send-confirm"]();
+  },
+  "reply-send-confirm": () => confirmModal({
     title: "Tell FashionForward your information is correct?",
     confirm: "Send response",
     onConfirm: () => {
       state.reply = "correct";
+      state.replyMode = false;
       logEv("reply", "Corrective Action", `${SUPPLIER} confirmed the submitted information is correct. ${SRM_NAME} will request a meeting.`, tm().reply);
       render();
       toast("Response sent to FashionForward");
       focusId("reply-done");
     },
   }),
-  "reply-change": () => { state.reply = null; dropEv(["reply"]); render(); focusId("btn-update"); },
+  "reply-change": () => { state.reply = null; state.replyMode = true; dropEv(["reply"]); render(); focusId("f-replyText"); },
 };
 
 /* ---------------------------------------------------------------------
@@ -2333,6 +2406,7 @@ app.addEventListener("beforeinput", (e) => {
 });
 app.addEventListener("keydown", (e) => {
   const el = e.target;
+  if (el.matches && el.matches('input[type="date"][data-ghost]') && (e.key.length === 1 || e.key === "Enter") && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); ghostAdvance(el); return; }
   if (e.key === "Enter" && el.matches && el.matches("input[data-ghost]")) { e.preventDefault(); ghostAdvance(el); return; }
   if (e.key === "Enter" && el.tagName === "INPUT" && !["checkbox", "radio", "file"].includes(el.type) && el.closest("#supplier-form")) {
     e.preventDefault();
@@ -2348,6 +2422,7 @@ function afterEdit(path, el) {
   }
   if (path.startsWith("dir.")) delete state.dir.errors[path.slice(4)];
   if (path === "srm.findings") state.srm.err = "";
+  if (path === "replyText") state.replyErr = "";
   const f = el.closest(".field");
   if (f && f.classList.contains("field-error")) {
     f.classList.remove("field-error");
@@ -2378,6 +2453,7 @@ app.addEventListener("input", (e) => {
   setPath(path, el.value);
   afterEdit(path, el);
   refreshLive();
+  if (GHOST[path]) updateTip(path);
 });
 app.addEventListener("change", (e) => {
   const el = e.target;
